@@ -55,7 +55,8 @@ class LlamaServerClient:
                 rest = [dict(rest[0], content=sys_txt + "\n\n" + rest[0]["content"])] + rest[1:]
             messages = rest
         body = {"model": self.model, "messages": messages, "temperature": self.temperature,
-                "max_tokens": self.max_tokens, "seed": self.seed, "stream": False}
+                "max_tokens": self.max_tokens, "seed": self.seed, "stream": False,
+                "cache_prompt": False}      # D50: server cache history changed outputs at temperature 0
         if self.json_mode:
             body["response_format"] = {"type": "json_object"}
         body.update(self.extra_body)

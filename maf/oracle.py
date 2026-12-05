@@ -25,14 +25,14 @@ import logging
 import os
 import sys
 
-from .experiment import episode_key, make_llm, parse_seeds, pin_run, resolve_ledger, run_episode
+from .experiment import cross, episode_key, make_llm, parse_seeds, pin_run, resolve_ledger, run_episode
 from .faults import PROBE_STAGES, FaultSpec
 from .log import DEFAULT_LOG_DIR, run_dir_for, setup_logging
 from .strategies import STRATEGIES
 from .trace import load_attempts
 from .tracker import StageRun, Tracker
 from .agents import normalize
-from .util import extract_json
+from .util import append_line, extract_json, repair_tail
 from .workflow import STAGES, Config
 
 log = logging.getLogger("maf.oracle")
@@ -375,6 +375,8 @@ def probe(args):
     faults = [None] + [FaultSpec(k, s) for k, ss in PROBE_STAGES.items() for s in ss]
     grid = [(seed, f) for seed in parse_seeds(args.seeds) for f in faults]
     done = set()
+    repair_tail(args.out)
+    repair_tail(args.out + ".events.jsonl")
     if os.path.exists(args.out):
         with open(args.out, encoding="utf-8") as f:
             done = {r["key"] for r in map(json.loads, f) if "error" not in r}
@@ -387,7 +389,7 @@ def probe(args):
     unknown = set(strategies) - set(STRATEGIES)
     if unknown:
         raise SystemExit(f"unknown strategies: {sorted(unknown)}")
-    grid = [(s, f, st) for s, f in grid for st in strategies]
+    grid = cross(grid, strategies)
     todo = [(s, f, st) for s, f, st in grid if episode_key(label, s, f, st) not in done]
     print(f"{len(grid)} episodes, {len(todo)} to run -> {os.path.abspath(args.out)}")
     for seed, fault, strategy in todo:
@@ -398,8 +400,7 @@ def probe(args):
         except Exception as exc:
             log.exception("episode failed: %s", key)
             rec = {"key": key, "error": repr(exc)}
-        with open(args.out, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec) + "\n")
+        append_line(args.out, json.dumps(rec))
     print(f"done. next: python -m maf.oracle analyze {args.out}")
 
 

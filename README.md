@@ -103,10 +103,12 @@ python -m maf.experiment --backend llama --base-url http://127.0.0.1:8080 \
 python -m maf.experiment --estimate --pp-tps 150 --tg-tps 12 --seeds 0-4
 ```
 
+The strategy order rotates by one for each seed and fault, and the llama client turns the server's prompt cache off for every request, because cache history changed some outputs at temperature 0.
+
 `--seeds` takes a range (`0-9`) or a list. `--strategies` and `--kinds` take comma-separated names (see [Recovery strategies](#recovery-strategies) and [Fault model](#fault-model)). `--no-clean` drops the fault-free control, `--limit N` stops after N episodes, `--ledger {sqlite,memory}` selects the orders and ledger backend, and `--log-dir` sets where run logs are written.
 
 > [!NOTE]
-> Results files are append-only and resumable. Re-running the same command skips finished episodes and retries errored ones. Never reuse an existing results file as `--out` for a different grid.
+> Results files are append-only and resumable. Re-running the same command skips finished episodes and retries errored ones. After a power cut or freeze, an unfinished last line is moved to `<file>.torn` and that episode runs again. Never reuse an existing results file as `--out` for a different grid.
 
 ## Tracing and the trace viewer
 

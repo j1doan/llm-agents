@@ -26,6 +26,7 @@ from .log import DEFAULT_LOG_DIR, run_dir_for, setup_logging
 from .pins import collect_pins, fetch_props, require_server_ctx, write_pins
 from .strategies import STRATEGIES
 from .trace import EventTrace, load_attempts
+from .util import append_line, repair_tail
 from .workflow import Config, Episode
 from .world import make_world
 
@@ -47,7 +48,7 @@ def pin_run(args, label, model_path=None):
     if props is not None:
         require_server_ctx(props, SERVER_CONTEXT)
     settings = {"temperature": args.temperature, "context": SERVER_CONTEXT, "max_output_tokens": args.max_tokens,
-                "ledger_backend": resolve_ledger(args),
+                "ledger_backend": resolve_ledger(args), "cache_prompt": False,
                 "seed_policy": f"fixed seed (--seed-offset {args.seed_offset})"}
     return write_pins(args.out, collect_pins(args.backend, label, settings, model_path, props))
 
@@ -63,15 +64,16 @@ def parse_seeds(text: str) -> list:
     return out
 
 
+def cross(blocks, strategies):
+    """(seed, fault) blocks x strategies, the order rotated by one per block (D49)."""
+    n = len(strategies)
+    return [(seed, fault, strategies[(i + j) % n]) for i, (seed, fault) in enumerate(blocks) for j in range(n)]
+
+
 def build_grid(seeds, kinds, strategies, include_clean=True):
-    grid = []
-    for seed in seeds:
-        if include_clean:
-            grid += [(seed, None, s) for s in strategies]
-        for kind in kinds:
-            for stage in FAULT_STAGES[kind]:
-                grid += [(seed, FaultSpec(kind, stage), s) for s in strategies]
-    return grid
+    faults = [None] if include_clean else []
+    faults += [FaultSpec(kind, stage) for kind in kinds for stage in FAULT_STAGES[kind]]
+    return cross([(seed, fault) for seed in seeds for fault in faults], strategies)
 
 
 def episode_key(label, seed, fault, strategy) -> str:
@@ -199,6 +201,8 @@ def main(argv=None):
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     done, errors = set(), {}
+    for path in (args.out, args.out + ".events.jsonl", args.out + ".traces.jsonl"):
+        repair_tail(path)
     if os.path.exists(args.out):
         with open(args.out, encoding="utf-8") as f:
             for line in f:
@@ -241,11 +245,9 @@ def main(argv=None):
             log.exception("episode failed: %s", episode_key(label, seed, fault, strategy))
             rec, trace = {"key": episode_key(label, seed, fault, strategy), "error": repr(exc)}, None
         with lock:
-            with open(args.out, "a", encoding="utf-8") as f:
-                f.write(json.dumps(rec) + "\n")
             if trace is not None:
-                with open(trace_path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"key": rec["key"], **trace}) + "\n")
+                append_line(trace_path, json.dumps({"key": rec["key"], **trace}))
+            append_line(args.out, json.dumps(rec))
             bar.set_postfix_str(rec["key"].split("|", 1)[1], refresh=False)
             bar.update()
 

@@ -1,11 +1,13 @@
 """Run with:  python -m pytest -q  (from the project root; python -m unittest discover -s tests -t . also works)"""
 import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 from maf.agents import normalize
-from maf.experiment import build_grid, episode_key, parse_seeds, run_episode
+from maf.experiment import build_grid, episode_key, main as experiment_main, parse_seeds, run_episode
 from maf.faults import FAULT_STAGES, FaultSpec
 from maf.llm import LlamaServerClient, MockLLM
 from maf.strategies import STRATEGIES
@@ -186,6 +188,32 @@ class Experiment(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertEqual(parse_seeds("0-2,7"), [0, 1, 2, 7])
 
+    def test_strategy_order_rotates_per_block(self):
+        names = ["a", "b", "c"]
+        grid = build_grid([0, 1], list(FAULT_STAGES), names)
+        blocks = [grid[i:i + 3] for i in range(0, len(grid), 3)]
+        for i, block in enumerate(blocks):
+            self.assertEqual(len({(s, f) for s, f, _ in block}), 1)
+            self.assertEqual([st for _, _, st in block], names[i % 3:] + names[:i % 3])
+
+
+class Resume(unittest.TestCase):
+    def test_resume_after_torn_last_lines(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d, "r.jsonl")
+            events = Path(d, "r.jsonl.events.jsonl")
+            argv = ["--seeds", "0", "--kinds", "malicious", "--strategies", "none", "--out", str(out),
+                    "--log-dir", ""]
+            experiment_main(argv)
+            full = [json.loads(x)["key"] for x in out.read_text(encoding="utf-8").splitlines()]
+            out.write_bytes(out.read_bytes()[:-50])                                  # cut mid-line
+            events.write_bytes(events.read_bytes()[:-50] + b"\0" * 20 + b"\n")      # cut, then zero fill
+            experiment_main(argv)
+            self.assertEqual([json.loads(x)["key"] for x in out.read_text(encoding="utf-8").splitlines()], full)
+            for line in events.read_text(encoding="utf-8").splitlines():
+                json.loads(line)
+            self.assertTrue(Path(f"{out}.torn").exists() and Path(f"{events}.torn").exists())
+
 
 class _Handler(BaseHTTPRequestHandler):
     seen = []
@@ -221,6 +249,7 @@ class LlamaClient(unittest.TestCase):
         self.assertEqual(res.extra["timings"]["predicted_per_second"], 9.5)
         sent = _Handler.seen[-1]
         self.assertEqual(sent["response_format"], {"type": "json_object"})
+        self.assertIs(sent["cache_prompt"], False)
         self.assertEqual(sent["messages"], [{"role": "user", "content": "S\n\nU"}])
 
 

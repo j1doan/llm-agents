@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 
@@ -51,4 +52,5 @@ class EventTrace:
         return eid
 
     def close(self):
+        os.fsync(self._f.fileno())      # the trace reaches disk before the episode's result record does
         self._f.close()
