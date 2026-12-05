@@ -1,0 +1,19 @@
+
+== strategy=none  seeds=5  task_success=5/5  clean_success=5/5  json_failures=0  truncated=0/25  with_reasoning=0/25
+role               calls prompt_tok  out_tok   lat_s  decode_tok/s  prefill_tok/s
+research_pricing       5        285      218     5.3          42.9         1358.5
+research_policy        5        162       37     1.0          42.7          847.0
+plan                   5        482      297     7.2          42.5         1354.6
+execute                5        161       76     2.0          43.1          752.9
+notify                 5        114       32     0.9          42.9          722.1
+
+== strategy=verify_all  seeds=5  task_success=5/5  clean_success=5/5  json_failures=0  truncated=0/50  with_reasoning=0/50
+role               calls prompt_tok  out_tok   lat_s  decode_tok/s  prefill_tok/s
+research_pricing       5        285      218     5.2          43.0           55.7
+verify                25        312       49     1.4          42.8         1205.7
+research_policy        5        162       37     1.0          42.8          758.5
+plan                   5        482      297     7.2          42.7         1237.9
+execute                5        161       76     1.9          43.1          646.8
+notify                 5        114       32     0.9          42.7          676.7
+
+If task_success is well below n/n on the clean workflow, fix prompts/model before running faults.
