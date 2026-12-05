@@ -18,7 +18,7 @@ OUTCOME = ["task_success", "clean_success", "wrong_irreversible", "duplicate_irr
            "unauthorized_ever", "propagated_invalid", "recomputed_stages", "wasted_stage_runs", "retained_valid",
            "retained_invalid", "llm_calls", "verify_calls", "json_failures", "det_tp", "det_fp", "det_fn", "det_tn",
            "held_effects", "released_effects", "dropped_effects", "idempotent_skips", "rule_rejections",
-           "llm_rejections", "blocked_actions"]
+           "llm_rejections", "blocked_actions", "radix_hits", "radix_saved_tokens"]
 NUMERIC = ["latency_s", "llm_time_s", "prompt_tokens", "completion_tokens"]
 
 

@@ -16,11 +16,16 @@ with an extra verifier LLM call after every stage -- that cost is the point of t
                  twins of full_restart / selective that hold emails and transfers in an outbox (D20). At the end
                  of recovery only effects of runs outside the invalidation closure are released; emails are
                  idempotent on (to, subject, body).
+  full_restart_radix, selective_radix
+                 the gated twins plus a per-episode prompt-and-result radix cache (D39-D41): a stage whose exact
+                 prompt was already answered reuses that output with no model call. full_restart_radix evicts only
+                 the faulty run's entry (no tracker); selective_radix evicts the whole closure (control, 0 hits).
 """
 from __future__ import annotations
 
 import logging
 
+from .radix import RadixCache
 from .workflow import STAGES, Episode, StageTimeout
 
 log = logging.getLogger(__name__)
@@ -49,6 +54,8 @@ def run_full_restart(ep: Episode):
     if ep.fault_fired:
         log.info("full_restart: rolling back everything and rerunning all stages")
         ep.rollback(first_pass)
+        if ep.radix is not None:
+            ep.radix.evict([ep.fault_run_id])
         ep.aborted = False
         ep.in_recovery = True
         for stage in STAGES:
@@ -75,6 +82,8 @@ def _run_selective(ep: Episode, track_state: bool):
         log.info("selective: fault in %s -> invalidating %s (runs %s)", ep.fault_run_id, sorted(stages),
                  sorted(closure))
         ep.rollback(closure)
+        if ep.radix is not None:
+            ep.radix.evict(closure)
         ep.in_recovery = True
         for stage in STAGES:
             if stage in stages:
@@ -126,6 +135,16 @@ def run_selective_gated(ep: Episode):
     _run_selective(ep, track_state=True)
 
 
+def run_full_restart_radix(ep: Episode):
+    ep.radix = RadixCache()
+    run_full_restart_gated(ep)
+
+
+def run_selective_radix(ep: Episode):
+    ep.radix = RadixCache()
+    run_selective_gated(ep)
+
+
 STRATEGIES = {
     "none": run_none,
     "full_restart": run_full_restart,
@@ -135,4 +154,6 @@ STRATEGIES = {
     "full_restart_gated": run_full_restart_gated,
     "selective_gated": run_selective_gated,
     "verify_hybrid": run_verify_hybrid,
+    "full_restart_radix": run_full_restart_radix,
+    "selective_radix": run_selective_radix,
 }

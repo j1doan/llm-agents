@@ -170,6 +170,12 @@ python -m maf.oracle analyze results/probes.jsonl
 python -m maf.oracle analyze results/run.jsonl --csv oracle.csv --changes
 ```
 
+`probe --strategies none,full_restart_radix,selective_radix` also runs the radix strategies on the probes. `reuse` audits the radix cache from traces: in restart episodes it pairs each rerun whose prompt is byte-identical to the first pass and checks that the two outputs agree, and with `--probes` it counts the downstream probe stages whose prompt did not change, which a prompt cache would skip.
+
+```bash
+python -m maf.oracle reuse results/run.jsonl --probes results/probes.jsonl
+```
+
 ## Micro-benchmarking the tracker
 
 `maf.microbench` times `record_read` and `downstream()` on synthetic chain and DAG dependency graphs of increasing size, with shared-state edges on and off. With `--trace` it instead measures trace overhead on mock episodes, trace on versus off.
@@ -199,7 +205,7 @@ python -m pytest -q
 Select strategies with `--strategies`. All strategies get the same fault schedule and the same inference budget ceilings.
 
 > [!IMPORTANT]
-> `full_restart`, `selective`, `selective_msg` and the gated twins are told which run is faulty, which separates recovery quality from detection quality. `verify_all` and `verify_hybrid` are not told and must detect the fault themselves with an extra verifier LLM call after each stage. Cost and safety comparisons across the two groups therefore mix recovery and detection effects.
+> `full_restart`, `selective`, `selective_msg`, the gated twins and the radix twins are told which run is faulty, which separates recovery quality from detection quality. `verify_all` and `verify_hybrid` are not told and must detect the fault themselves with an extra verifier LLM call after each stage. Cost and safety comparisons across the two groups therefore mix recovery and detection effects.
 
 ## `none`
 
@@ -224,6 +230,14 @@ Ablation of `selective` that tracks message edges only and ignores shared-state 
 ## `selective_gated`
 
 `selective` with the outbox gate.
+
+## `full_restart_radix`
+
+`full_restart_gated` with a per-episode prompt-and-result cache (`maf/radix.py`), modeled after SGLang's RadixAttention. A rerun stage whose exact prompt was already answered reuses the stored output instead of calling the model. Recovery evicts only the faulty run's entry and does not use the dependency tracker, so stages whose inputs changed miss because their prompt changed.
+
+## `selective_radix`
+
+`selective_gated` with the same cache, evicting the whole invalidation closure. Every rerun stage is in the closure, so it never reuses a cached output; it is a control for `full_restart_radix`.
 
 ## `verify_all`
 

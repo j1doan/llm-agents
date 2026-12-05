@@ -7,6 +7,7 @@ Tracker.downstream() returns for the fault, rebuilt from the same episode's even
   python -m maf.oracle analyze results/dev.jsonl [--csv out.csv] [--changes]
   python -m maf.oracle probe --backend mock --seeds 0-9 --out results/probes.jsonl     # "should not matter" probes
   python -m maf.oracle analyze results/probes.jsonl
+  python -m maf.oracle reuse results/dev.jsonl [--probes results/probes.jsonl]    # radix reuse audit (D42, D47)
 
 "Changed" is reported two ways (D29): strict = the normalized artifact differs at all; decision = the task-relevant
 part differs (plan: supplier, qty; execute: tool and args of every action; notify: supplier and cc). The research
@@ -27,8 +28,11 @@ import sys
 from .experiment import episode_key, make_llm, parse_seeds, pin_run, resolve_ledger, run_episode
 from .faults import PROBE_STAGES, FaultSpec
 from .log import DEFAULT_LOG_DIR, run_dir_for, setup_logging
+from .strategies import STRATEGIES
 from .trace import load_attempts
 from .tracker import StageRun, Tracker
+from .agents import normalize
+from .util import extract_json
 from .workflow import STAGES, Config
 
 log = logging.getLogger("maf.oracle")
@@ -274,10 +278,96 @@ def analyze(args):
         print(f"csv -> {args.csv}")
 
 
+# ---------------- radix reuse audit (D42, D47) ----------------
+
+RESTARTS = ("full_restart", "full_restart_gated")
+
+
+def stage_calls(events) -> dict:
+    """run_id -> (stage, prompt_sha256, output text) of the run's last stage-model message (verifier calls skipped)."""
+    out = {}
+    for e in events:
+        p = e["payload"]
+        if e["kind"] == "message" and p.get("role") == e["stage"] and "prompt_sha256" in p:
+            out[e["run_id"]] = (e["stage"], p["prompt_sha256"], p["text"])
+    return out
+
+
+def same_output(stage, a, b, notion) -> bool:
+    ca, cb = (normalize(stage, extract_json(t)) for t in (a, b))
+    return signature(stage, ca, notion) == signature(stage, cb, notion)
+
+
+def reuse_pairs(eps):
+    """(a) In restart episodes, a rerun whose prompt is byte-identical to the first pass is what a cache would reuse:
+    compare the two normalized artifacts. Returns rows (fault, stage, would_hit, strict_same, decision_same, strategy).
+    would_hit is False
+    for the faulty run, which full_restart_radix evicts (D41)."""
+    rows = []
+    for key, evs in sorted(eps.items()):
+        _, _, fault, strategy = split_key(key)
+        if strategy not in RESTARTS or fault == "clean":
+            continue
+        calls = stage_calls(evs)
+        faulty = (fault_of(evs) or (None, None, None))[2]
+        for rid, (stage, sha, text) in calls.items():
+            if not rid.endswith("#1") or f"{stage}#2" not in calls:
+                continue
+            stage2, sha2, text2 = calls[f"{stage}#2"]
+            if sha2 == sha:
+                rows.append((fault, stage, rid != faulty, same_output(stage, text, text2, "strict"),
+                             same_output(stage, text, text2, "decision"), strategy))
+    return rows
+
+
+def probe_would_hit(eps):
+    """(b) Probe episodes (strategy none): stages after the probed stage whose prompt equals the clean episode's
+    prompt. After a fresh rerun of the probed stage these prompts would come back unchanged, so a cache keyed on the
+    prompt skips them, while the tracker reruns every downstream stage. Returns rows (fault, stage, same_prompt)."""
+    rows = []
+    for key, evs in sorted(eps.items()):
+        model, seed, fault, strategy = split_key(key)
+        if strategy != "none" or not fault.startswith("probe_"):
+            continue
+        base = eps.get(episode_key(model, seed, None, "none"))
+        if base is None:
+            continue
+        a, b = stage_calls(base), stage_calls(evs)
+        for stage in after(fault.split("@")[1]):
+            rid = f"{stage}#1"
+            if rid in a and rid in b:
+                rows.append((fault, stage, a[rid][1] == b[rid][1]))
+    return rows
+
+
+def reuse(args):
+    eps, _ = load_episodes(args.results + ".events.jsonl")
+    rows = reuse_pairs(eps)
+    print("(a) restart reruns whose prompt is byte-identical to the first pass; same = identical normalized artifact "
+          "(D29 strict / decision); hits = pairs full_restart_radix would serve (the faulty run is evicted)")
+    print(f"{'strategy':<20}{'stage':<18}{'pairs':>6}{'hits':>6}{'strict_same':>13}{'decision_same':>15}")
+    for strategy in RESTARTS:
+        for stage in STAGES + ["ALL"]:
+            g = [r for r in rows if r[5] == strategy and stage in (r[1], "ALL")]
+            if g:
+                print(f"{strategy:<20}{stage:<18}{len(g):>6}{sum(r[2] for r in g):>6}{sum(r[3] for r in g):>13}"
+                      f"{sum(r[4] for r in g):>15}")
+    if args.probes:
+        peps, _ = load_episodes(args.probes + ".events.jsonl")
+        prow = probe_would_hit(peps)
+        print(f"\n(b) probe downstream stages whose prompt is unchanged (a prompt cache would skip them; the tracker "
+              f"reruns all {len(prow)}):")
+        print(f"{'probe':<34}{'stages':>7}{'same_prompt':>12}")
+        for f in sorted({r[0] for r in prow}):
+            g = [r for r in prow if r[0] == f]
+            print(f"{f:<34}{len(g):>7}{sum(r[2] for r in g):>12}")
+
+
 # ---------------- probes ----------------
 
 def probe(args):
-    """Strategy none only: one clean episode per seed plus one per probe, with events on."""
+    """One clean episode per seed plus one per probe, with events on, for each strategy in --strategies (default
+    none; the oracle analysis reads only none, the radix twins are run live for D47)."""
     run_dir = run_dir_for(args.log_dir, "oracle", args.model_label) if args.log_dir else None
     setup_logging(run_dir, "WARNING")
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -293,12 +383,17 @@ def probe(args):
     pin_run(args, label)
     ledger = resolve_ledger(args)
     llm, cfg = make_llm(args), Config()
-    todo = [(s, f) for s, f in grid if episode_key(label, s, f, "none") not in done]
+    strategies = args.strategies.split(",")
+    unknown = set(strategies) - set(STRATEGIES)
+    if unknown:
+        raise SystemExit(f"unknown strategies: {sorted(unknown)}")
+    grid = [(s, f, st) for s, f in grid for st in strategies]
+    todo = [(s, f, st) for s, f, st in grid if episode_key(label, s, f, st) not in done]
     print(f"{len(grid)} episodes, {len(todo)} to run -> {os.path.abspath(args.out)}")
-    for seed, fault in todo:
-        key = episode_key(label, seed, fault, "none")
+    for seed, fault, strategy in todo:
+        key = episode_key(label, seed, fault, strategy)
         try:
-            rec, _ = run_episode(llm, label, seed, fault, "none", cfg, events_path=events_path,
+            rec, _ = run_episode(llm, label, seed, fault, strategy, cfg, events_path=events_path,
                                  attempt=seen.get(key, 0) + 1, ledger=ledger)
         except Exception as exc:
             log.exception("episode failed: %s", key)
@@ -321,6 +416,7 @@ def main(argv=None):
     b.add_argument("--base-url", default="http://127.0.0.1:8080")
     b.add_argument("--model-label", default="local")
     b.add_argument("--seeds", default="0-9")
+    b.add_argument("--strategies", default="none", help="comma-separated (default none)")
     b.add_argument("--out", required=True)
     b.add_argument("--temperature", type=float, default=0.0)
     b.add_argument("--max-tokens", type=int, default=512)
@@ -334,6 +430,10 @@ def main(argv=None):
                    help="orders and ledger backend (D37); default: sqlite for llama, memory for mock")
     b.add_argument("--log-dir", default=str(DEFAULT_LOG_DIR))
     b.set_defaults(fn=probe)
+    c = sub.add_parser("reuse", help="radix reuse audit: restart reruns with identical prompts, probe would-hits")
+    c.add_argument("results")
+    c.add_argument("--probes", help="probe results file for the would-hit estimate (b)")
+    c.set_defaults(fn=reuse)
     args = p.parse_args(argv)
     args.fn(args)
 

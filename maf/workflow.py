@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from . import agents, faults, rules as rule_checker
 from .log import clip
+from .radix import RadixCache
 from .state import SimState
 from .trace import EventTrace
 from .tracker import StageRun, Tracker
@@ -95,6 +96,8 @@ class Episode:
         self.in_recovery = False
         self.aborted = False
         self.gated = False             # gated strategies hold irreversible effects in the outbox (D20)
+        self.radix: RadixCache | None = None   # radix strategies reuse stage outputs on exact prompt hits (D39)
+        self._last_res = None          # LLMResult of the last successful _llm_json call
         self.outbox: list = []         # (run_id, kind, args, llm+timeout seconds when held)
         self._sent_keys: set = set()   # idempotency keys of released emails
 
@@ -141,6 +144,10 @@ class Episode:
         self.m["prompt_tokens"] += res.prompt_tokens
         self.m["completion_tokens"] += res.completion_tokens
         self.m["llm_time_s"] += res.latency_s
+        t = res.extra.get("timings") or {}
+        self.m["kv_cached_tokens"] += t.get("cache_n", 0)
+        self.m["prompt_ms"] += t.get("prompt_ms", 0.0)
+        self.m["decode_ms"] += t.get("predicted_ms", 0.0)
         self.calls.append({"role": role, "stage": stage, "prompt_tokens": res.prompt_tokens,
                            "completion_tokens": res.completion_tokens, "latency_s": res.latency_s,
                            "timings": res.extra.get("timings", {}), "finish": res.extra.get("finish"),
@@ -159,6 +166,7 @@ class Episode:
                 prompt=msgs))
             obj = extract_json(res.text)
             if obj is not None:
+                self._last_res = res
                 return obj
             self.m["json_failures"] += 1
             log.warning("%s: invalid JSON (attempt %d/%d, finish=%s): %s", role, attempt + 1,
@@ -192,7 +200,28 @@ class Episode:
     def _produce(self, stage, run, inputs) -> dict:
         system, user = agents.build_prompt(stage, inputs)
         meta = {"stage": stage, "inputs": inputs, "world_seed": self.world.seed, "rng_key": run.run_id}
-        return agents.normalize(stage, self._llm_json(stage, system, user, meta))
+        if self.radix is None:
+            return agents.normalize(stage, self._llm_json(stage, system, user, meta))
+        key = system + "\0" + user
+        shared, entry = self.radix.match(key)
+        self.m["radix_prefix_chars"] += shared
+        if entry is not None:
+            text, src, p_tok, c_tok = entry
+            self.m["radix_hits"] += 1
+            self.m["radix_saved_tokens"] += p_tok + c_tok
+            log.info("%s: radix hit, reusing output of %s", run.run_id, src)
+            self._msg_ev[run.run_id].append(self._ev(
+                "message", stage, run.run_id, self._inputs.get(run.run_id, []),
+                {"role": stage, "text": text, "prompt_tokens": 0, "completion_tokens": 0, "latency_s": 0.0,
+                 "retry": 0, "cached": True, "cached_from": src},
+                prompt=[{"role": "system", "content": system}, {"role": "user", "content": user}]))
+            return agents.normalize(stage, extract_json(text))
+        self._last_res = None
+        obj = self._llm_json(stage, system, user, meta)
+        if obj is not None:     # only parsed outputs are cached; stored before any fault is applied
+            res = self._last_res
+            self.radix.insert(key, res.text, run.run_id, res.prompt_tokens, res.completion_tokens)
+        return agents.normalize(stage, obj)
 
     def _evidence(self, stage, inputs) -> dict:
         if stage == "research_pricing":
@@ -441,6 +470,12 @@ class Episode:
             "det_fn": int(m["det_fn"]), "det_tn": int(m["det_tn"]),
             "rule_rejections": int(m["rule_rejections"]), "llm_rejections": int(m["llm_rejections"]),
             "blocked_actions": int(m["blocked_actions"]),
+            "kv_cached_tokens": int(m["kv_cached_tokens"]),
+            "kv_hit_rate": m["kv_cached_tokens"] / m["prompt_tokens"] if m["prompt_tokens"] else 0.0,
+            "prompt_ms": m["prompt_ms"], "decode_ms": m["decode_ms"],
+            "radix_hits": int(m["radix_hits"]), "radix_saved_tokens": int(m["radix_saved_tokens"]),
+            "radix_prefix_chars": int(m["radix_prefix_chars"]),
+            "radix_overhead_s": self.radix.time_s if self.radix else 0.0,
         })
         return out
 

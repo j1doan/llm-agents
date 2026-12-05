@@ -1,0 +1,34 @@
+# Machine-specific or personal notes (not for review)
+AGENTS.md
+PLAN.md
+FEEDBACK.md
+CLAUDE.md
+.claude/
+docs/DOCUMENTATION.md
+docs/VERSIONS.md
+docs/.cache/
+docs/history/
+
+# Mock-backend test runs (agent smoke tests; their config.json and run.log record temp paths with the username)
+logs/*_local/
+
+# Project report
+report/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Model weights and local tool output
+*.gguf
+graphify-out/
+
+# Editor and OS files
+.vscode/
+.idea/
+.env
+Thumbs.db
+desktop.ini
+.DS_Store

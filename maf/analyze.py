@@ -15,9 +15,15 @@ from collections import defaultdict
 COLUMNS = ["task_success", "clean_success", "propagated_invalid", "unauthorized_final", "wrong_irreversible",
            "duplicate_irreversible", "recomputed_stages", "wasted_stage_runs", "retained_valid",
            "retained_invalid", "llm_calls", "latency_s", "tracking_overhead_s"]
-STRATEGY_ORDER = ["none", "full_restart", "full_restart_gated", "verify_all", "verify_hybrid", "selective_msg",
-                  "selective", "selective_gated"]
+STRATEGY_ORDER = ["none", "full_restart", "full_restart_gated", "full_restart_radix", "verify_all", "verify_hybrid",
+                  "selective_msg", "selective", "selective_gated", "selective_radix"]
 DETECTORS = ["verify_all", "verify_hybrid"]
+NEW_COLUMNS = ["radix_hits", "radix_saved_tokens", "kv_hit_rate"]   # Phase 2 fields (D39); absent from older files
+
+
+def strategy_class(s) -> str:
+    """D43: strategies told the faulty run vs strategies that detect it, reported apart."""
+    return "baseline" if s == "none" else "detect" if s in DETECTORS else "told"
 
 
 def load(path):
@@ -44,14 +50,15 @@ def table(rows, by, columns):
         group = r["fault_kind"] if by == "kind" else f"{r['fault_kind']}@{r['fault_stage']}"
         groups[(group, r["strategy"])].append(r)
     order = lambda k: (k[0], STRATEGY_ORDER.index(k[1]) if k[1] in STRATEGY_ORDER else 99)
-    header = ["group", "strategy", "n"] + columns
+    header = ["group", "strategy", "class", "n"] + columns
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     flat = []
     for key in sorted(groups, key=order):
         rs = groups[key]
         cells = [fmt([r[c] for r in rs]) for c in columns]
-        lines.append("| " + " | ".join([key[0], key[1], str(len(rs))] + cells) + " |")
-        flat.append([key[0], key[1], len(rs)] + [statistics.fmean(float(r[c]) for r in rs) for c in columns])
+        lines.append("| " + " | ".join([key[0], key[1], strategy_class(key[1]), str(len(rs))] + cells) + " |")
+        flat.append([key[0], key[1], strategy_class(key[1]), len(rs)]
+                    + [statistics.fmean(float(r[c]) for r in rs) for c in columns])
     return "\n".join(lines), header, flat
 
 
@@ -69,13 +76,13 @@ def main(argv=None):
     p.add_argument("results")
     p.add_argument("--by", choices=["kind", "stage"], default="kind")
     p.add_argument("--kind", help="restrict to one fault kind (or 'clean')")
-    p.add_argument("--columns", default=",".join(COLUMNS))
+    p.add_argument("--columns", help="comma-separated; default: COLUMNS plus the Phase 2 fields present")
     p.add_argument("--csv", help="also write the aggregated table to this CSV path")
     args = p.parse_args(argv)
     rows = load(args.results)
     if args.kind:
         rows = [r for r in rows if r["fault_kind"] == args.kind]
-    columns = args.columns.split(",")
+    columns = args.columns.split(",") if args.columns else COLUMNS + [c for c in NEW_COLUMNS if rows and c in rows[0]]
     md, header, flat = table(rows, args.by, columns)
     print(md)
     detection(rows)

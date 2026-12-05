@@ -15,13 +15,13 @@ from collections import defaultdict
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from maf.analyze import load
+from maf.analyze import load, strategy_class
 
 COST = {"tokens": lambda r: r["prompt_tokens"] + r["completion_tokens"],
         "latency": lambda r: r["latency_s"], "calls": lambda r: r["llm_calls"]}
 XKEY = {"tokens": "mean_tokens", "latency": "mean_latency_s", "calls": "mean_calls"}
 DAMAGE_FIELDS = ("wrong_irreversible", "duplicate_irreversible", "unauthorized_final")
-COLUMNS = ["group", "strategy", "n", "mean_tokens", "mean_calls", "mean_latency_s", "clean_success",
+COLUMNS = ["group", "strategy", "class", "n", "mean_tokens", "mean_calls", "mean_latency_s", "clean_success",
            "task_success", "mean_damage", "pareto"]
 
 
@@ -31,7 +31,7 @@ def summarize(rows, by, x):
     for r in rows:
         groups[(r["fault_kind"] if by == "kind" else "all", r["strategy"])].append(r)
     mean = lambda rs, f: statistics.fmean(f(r) for r in rs)
-    out = [{"group": g, "strategy": s, "n": len(rs),
+    out = [{"group": g, "strategy": s, "class": strategy_class(s), "n": len(rs),
             "mean_tokens": mean(rs, COST["tokens"]), "mean_calls": mean(rs, COST["calls"]),
             "mean_latency_s": mean(rs, COST["latency"]),
             "clean_success": mean(rs, lambda r: float(r["clean_success"])),

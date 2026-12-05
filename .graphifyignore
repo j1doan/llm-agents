@@ -1,0 +1,15 @@
+results/
+logs/
+report/
+docs/history/
+docs/VERSIONS.md
+.git/
+.claude/
+__pycache__/
+.pytest_cache/
+graphify-out/
+CLAUDE.md
+REQUIREMENTS.txt
+docs/.cache/
+.venv/
+*.pyc
