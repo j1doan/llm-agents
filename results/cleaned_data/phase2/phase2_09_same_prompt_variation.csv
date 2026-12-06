@@ -1,0 +1,8 @@
+run,server_prompt_cache,distinct_prompts,prompts_seen_more_than_once,calls_in_those_prompts,prompts_with_differing_outputs,minority_output_calls
+phase1_v2_dev,on,506,450,12384,38,210
+r1_dev,on,294,294,2640,5,53
+r1_dev_probes,on,108,108,598,5,21
+r1_rerun_dev,off,288,288,2640,0,0
+r1_rerun_probes,off,108,108,600,0,0
+r2_eval,off,460,420,15050,0,0
+r2_probes,off,108,108,800,0,0

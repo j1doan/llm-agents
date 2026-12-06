@@ -1,0 +1,5 @@
+run,strategy,episodes,llm_calls_total,latency_mean_s,radix_hits_total,propagated_invalid_total,task_success,clean_success,kv_cached_tokens_total
+r1_cache_on,full_restart_radix,190,1320,37.2422,380,186,1.0,1.0,246155
+r1_cache_on,selective_radix,190,1320,37.2174,0,186,1.0,1.0,251826
+r1_rerun_cache_off,full_restart_radix,190,1320,37.7932,380,188,1.0,1.0,0
+r1_rerun_cache_off,selective_radix,190,1320,37.7876,0,188,1.0,1.0,0

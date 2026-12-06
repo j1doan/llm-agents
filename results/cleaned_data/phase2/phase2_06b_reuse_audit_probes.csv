@@ -1,0 +1,4 @@
+probe,downstream_stages,same_prompt
+probe_notes@research_policy,30,10
+probe_price@research_pricing,40,20
+probe_rationale@plan,20,0

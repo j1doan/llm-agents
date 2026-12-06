@@ -1,0 +1,5 @@
+field,mean_per_episode_us,max_per_episode_us,total_s
+tracking_overhead_us,3.5718,18.2,0.0068
+trace_overhead_us,1121.9459,10957.8999,2.1317
+radix_overhead_us,19.5642,261.9,0.0372
+ledger_io_us,85451.1259,461152.8001,162.3571

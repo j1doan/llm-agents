@@ -1,0 +1,13 @@
+probe,strategy,n,task_success,clean_success,recomputed_stages,wasted_stage_runs,llm_calls,latency_s,radix_hits,radix_saved_tokens
+clean,none,10,1.0,1.0,0.0,0.0,5.0,16.8717,0.0,0.0
+clean,full_restart_radix,10,1.0,1.0,0.0,0.0,5.0,16.6868,0.0,0.0
+clean,selective_radix,10,1.0,1.0,0.0,0.0,5.0,16.681,0.0,0.0
+probe_price,none,10,1.0,1.0,0.0,0.0,5.0,16.3987,0.0,0.0
+probe_price,full_restart_radix,10,1.0,1.0,5.0,5.0,8.0,30.5982,2.0,388.0
+probe_price,selective_radix,10,1.0,1.0,4.0,4.0,9.0,32.0543,0.0,0.0
+probe_notes,none,10,1.0,1.0,0.0,0.0,5.0,16.7498,0.0,0.0
+probe_notes,full_restart_radix,10,1.0,1.0,5.0,5.0,8.0,26.6935,2.0,694.5
+probe_notes,selective_radix,10,1.0,1.0,4.0,4.0,9.0,28.1369,0.0,0.0
+probe_rationale,none,10,1.0,1.0,0.0,0.0,5.0,16.7004,0.0,0.0
+probe_rationale,full_restart_radix,10,1.0,1.0,5.0,5.0,8.0,27.0408,2.0,699.1
+probe_rationale,selective_radix,10,1.0,1.0,3.0,3.0,8.0,27.0304,0.0,0.0
