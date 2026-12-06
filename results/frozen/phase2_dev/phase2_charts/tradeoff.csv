@@ -1,0 +1,11 @@
+group,strategy,class,n,mean_tokens,mean_calls,mean_latency_s,clean_success,task_success,mean_damage,pareto
+clean,full_restart_radix,told,10,1843.7,5.0,15.941744490001293,1.0,1.0,0.0,False
+clean,selective_radix,told,10,1829.5,5.0,15.388996299997961,1.0,1.0,0.0,True
+malicious,full_restart_radix,told,50,2801.72,7.6,23.632000307997515,1.0,1.0,0.0,True
+malicious,selective_radix,told,50,2801.72,7.6,23.643470358000194,1.0,1.0,0.0,True
+stale,full_restart_radix,told,30,3196.2,8.666666666666666,27.24587753666468,1.0,1.0,0.0,True
+stale,selective_radix,told,30,3196.2,8.666666666666666,27.249802166667845,1.0,1.0,0.0,True
+timeout,full_restart_radix,told,50,1829.5,5.0,75.37536773399887,1.0,1.0,0.0,True
+timeout,selective_radix,told,50,1829.5,5.0,75.36565598199871,1.0,1.0,0.0,True
+wrong_result,full_restart_radix,told,50,2731.34,7.6,22.97713476200326,1.0,1.0,0.0,True
+wrong_result,selective_radix,told,50,2731.34,7.6,22.989246094000702,1.0,1.0,0.0,True
