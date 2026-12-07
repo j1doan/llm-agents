@@ -5,8 +5,6 @@ c1f06fc3ee7a6fb85036bca4070fdac28caccc18c5f65686ce2a9c453121a4b2 *./bench_202612
 3b8eb3685d49723c5e7d42a03db0fa20deaa46b1985a0213bc6e4e0d0dfcb1a4 *./bench_20261205_234340_gemma4-12b-it-qat-q4_0/summary.txt
 0cbb0a49c2d97d7cd36d06c595adb5d5c6fdb03a1fc12b566e572f820611e27c *./experiment_20261205_234703_gemma4-12b-it-qat-q4_0/config.json
 5aa203282e11db86693ebccc896dad54e401e7cc2f32f163ac9e7ccedb94402f *./experiment_20261205_234703_gemma4-12b-it-qat-q4_0/run.log
-a5ae5dfa16a3c0a45a38fe3df29a36f3196ef613220007f7048b70ee69b6f560 *./oracle_20261206_124224_gemma4-12b-it-qat-q4_0/run.log
-04d53ef3565a28b861dac7fb68ed8f92a923f8ca44513173bf2d25d2431e3e5c *./oracle_20261206_132614_gemma4-12b-it-qat-q4_0/run.log
 c7b98f3b30a30ef8091d9e7cfefabd207dd846cb5c7d7d3a4ee4fd33dd436471 *./oracle_20261206_222015_gemma4-12b-it-qat-q4_0/run.log
 6e8e1262eba65f5eaf9dabdde4db45bf48603b927ce6077a29130843d5bc00fb *./phase2_eval.jsonl
 cf25a2c0b56bcef664a4afb90255f617e15060f457b3936e871c7c8bc0c4a520 *./phase2_eval.jsonl.events.jsonl
