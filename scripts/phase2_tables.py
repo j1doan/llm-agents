@@ -54,7 +54,7 @@ def stage_of(r):
 
 
 ev = load(FZ / "phase2_eval/phase2_eval.jsonl")
-pr = load(FZ / "phase2_eval_rerun_probes/phase2_eval_rerun_probes.jsonl")
+pr = load(FZ / "phase2_eval/phase2_eval_probes.jsonl")
 dev1 = load(FZ / "phase2_dev/phase2_dev.jsonl")
 dev2 = load(FZ / "phase2_dev_nocache/phase2_dev_nocache.jsonl")
 S = {}   # numbers for the dump
@@ -136,7 +136,7 @@ S["t05"] = rows
 
 # 06 reuse audit (parse the oracle's own output)
 txt = subprocess.run([sys.executable, "-m", "maf.oracle", "reuse", str(FZ / "phase2_eval/phase2_eval.jsonl"), "--probes",
-                      str(FZ / "phase2_eval_rerun_probes/phase2_eval_rerun_probes.jsonl")], cwd=ROOT, capture_output=True, text=True).stdout
+                      str(FZ / "phase2_eval/phase2_eval_probes.jsonl")], cwd=ROOT, capture_output=True, text=True).stdout
 rows, rows_b = [], []
 for line in txt.splitlines():
     m = re.match(r"^(full_restart(?:_gated)?)\s+(\w+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)$", line)
@@ -190,7 +190,7 @@ for label, cache, path in [("phase1_v2_dev", "on", ROOT / "results/frozen/phase1
                            ("r1_rerun_dev", "off", FZ / "phase2_dev_nocache/phase2_dev_nocache.jsonl.events.jsonl"),
                            ("r1_rerun_probes", "off", FZ / "phase2_dev_nocache/phase2_dev_nocache_probes.jsonl.events.jsonl"),
                            ("r2_eval", "off", FZ / "phase2_eval/phase2_eval.jsonl.events.jsonl"),
-                           ("r2_probes", "off", FZ / "phase2_eval_rerun_probes/phase2_eval_rerun_probes.jsonl.events.jsonl")]:
+                           ("r2_probes", "off", FZ / "phase2_eval/phase2_eval_probes.jsonl.events.jsonl")]:
     if path.exists():
         distinct, rep, calls, div, minority = variation(path)
         rows.append([label, cache, distinct, rep, calls, div, minority])
