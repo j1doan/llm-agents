@@ -221,4 +221,4 @@ S["t11"] = rows
 # 12 trade-off (copy of the chart data)
 import shutil
 (OUT / "phase2_12_tradeoff.csv").unlink(missing_ok=True)
-shutil.copy(FZ / "phase2_eval/phase2_eval_charts/tradeoff.csv", OUT / "phase2_12_tradeoff.csv")
+shutil.copyfile(FZ / "phase2_eval/phase2_eval_charts/tradeoff.csv", OUT / "phase2_12_tradeoff.csv")
