@@ -6,7 +6,7 @@ seeds,10
 conditions,19
 error_records_grid,0
 episode_wall_time_hours_sum,12.8882
-probe_wall_time_hours_sum,0.7565
+probe_wall_time_hours_sum,0.7551
 llm_calls_total,15090
 prompt_tokens_total,3832637
 completion_tokens_total,1837497
