@@ -1,6 +1,6 @@
 # Dependency-Aware Failure Recovery for LLM Multi-Agent Workflows
 
-`maf` is a Python package for studying how one faulty agent result spreads through a staged LLM workflow, and what each recovery strategy costs to contain it. It provides a procedurally generated task, a single-shot fault injector, eight recovery strategies, an artifact-level dependency tracker, and tooling to trace, pin, analyze and audit every run. Results are summarized in [Results](#results).
+`maf` is a Python package for studying how one faulty agent result spreads through a staged LLM workflow, and what each recovery strategy costs to contain it. It provides a procedurally generated task, a single-shot fault injector, ten recovery strategies, an artifact-level dependency tracker, and tooling to trace, pin, analyze and audit every run. Results are summarized in [Results](#results).
 
 # What is maf?
 
@@ -16,7 +16,65 @@ Design decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 # Results
 
-The reader-facing tables are in [results/cleaned_data/](results/cleaned_data/). They summarize the Phase 1 dev grid `phase1_v2_dev` (seeds 0-9, 8 strategies x 19 conditions = 1520 episodes) and the oracle probe run, as means over seeds unless a file says otherwise.
+## Phase 2: held-out evaluation
+
+Seeds 100-109, which were never used for tuning: 10 strategies x 10 seeds x 19 conditions = 1900 episodes with 0 error records, run once, plus 120 probe episodes. Prompts, code and the llama.cpp prompt cache setting (off) were fixed before the run.
+
+Means over the 180 faulted episodes of each strategy:
+
+| Strategy | Clean success | Unauthorized actions | Recomputed stages | Retained valid stages | LLM calls | Latency (s) |
+|---|---|---|---|---|---|---|
+| `full_restart_gated` | 1.00 | 0.00 | 5.00 | 0.00 | 9.17 | 47.7 |
+| `selective_gated` | 1.00 | 0.00 | 2.33 | 2.67 | 7.06 | 39.9 |
+| `full_restart_radix` | 1.00 | 0.00 | 5.00 | 0.00 | 7.06 | 39.9 |
+
+`full_restart_radix` counts a stage answered from the cache as recomputed, although it makes no model call for it.
+
+- **Outbox:** every strategy with an outbox ends clean on every fault. Without it, `full_restart` and `selective` average 0.17 unauthorized actions per faulted episode.
+- **Cache against tracker:** on the main grid, `full_restart_radix` needs the same calls as `selective_gated` without tracking dependencies. Against `full_restart_gated` it saves 23.0% of calls.
+- **Probes:** on `probe_price` and `probe_notes`, the cache needs 8 calls and `selective_radix` needs 9, since the tracker invalidates stages whose inputs did not change.
+- **Tracker:** recall 1.00. Decision-level precision is 1.00 on `wrong_result` and `stale` and 0.125 on `malicious`. `selective_msg`, which ignores shared state, has recall 0.625 on `wrong_result` and `stale`.
+- **Detection:** `verify_all` has recall 0.92 and precision 0.64; `verify_hybrid` has 1.00 and 0.66.
+
+Limits: one five-stage workflow, one model, one fault per episode, and each condition run once, so no run-to-run variability is estimated on the held-out seeds. Restart, selective and radix strategies are told the faulty run; verify strategies are not.
+
+The tables are in [results/cleaned_data/phase2/](results/cleaned_data/phase2/):
+
+| File (prefix `phase2_`) | What it holds |
+|---|---|
+| `01_eval_by_fault_kind.csv` | every metric by fault kind and strategy |
+| `02_radix_vs_twins.csv` | paired calls, latency and tokens saved by the cache and the tracker |
+| `03_radix_by_fault_stage.csv` | the same by the faulty stage |
+| `04_tracker_oracle.csv` | tracker precision and recall |
+| `05_probes.csv` | probe episodes |
+| `06_reuse_audit_restart_reruns.csv`, `06b_reuse_audit_probes.csv` | whether a rerun of an identical prompt gives the same output |
+| `07_verifier_detection.csv` | verifier TP / FN / FP / TN |
+| `08_run_summary.csv` | grid size, errors, tokens, pinned versions |
+| `09_same_prompt_variation.csv`, `10_dev_runs_cache_on_vs_off.csv` | effect of the llama.cpp prompt cache |
+| `11_overhead.csv` | tracking, trace, cache and ledger overhead |
+| `12_tradeoff.csv` | cost against safety, with Pareto flag |
+
+Frozen copies of the runs, with traces, pins, logs and `SHA256SUMS`, are in `results/frozen/phase2_eval/` (held-out), `phase2_dev/` (development, prompt cache on) and `phase2_dev_nocache/` (development, cache off).
+
+To reproduce the held-out run, start the server as described under [How to use](#how-to-use), then:
+
+```bash
+python -m maf.experiment --backend llama --model-label gemma4-12b-it-qat-q4_0 \
+    --seeds 100-109 --out results/my_eval.jsonl
+python -m maf.oracle probe --backend llama --model-label gemma4-12b-it-qat-q4_0 --seeds 100-109 \
+    --strategies none,full_restart_radix,selective_radix --out results/my_eval_probes.jsonl
+python -m maf.oracle analyze results/my_eval.jsonl
+```
+
+To rebuild the CSV tables from the frozen runs (no model needed):
+
+```bash
+python scripts/phase2_tables.py
+```
+
+## Phase 1: development grid
+
+The Phase 1 tables are in [results/cleaned_data/](results/cleaned_data/). They summarize the Phase 1 dev grid `phase1_v2_dev` (seeds 0-9, 8 strategies x 19 conditions = 1520 episodes) and the oracle probe run, as means over seeds unless a file says otherwise.
 
 | File | What it holds |
 |---|---|
@@ -51,11 +109,11 @@ Headline numbers:
 - **Grid size** (`13_grid_run_summary.csv`): 1520 episodes, 0 error records, 9.79 h summed episode time.
 - **Repeatability** (`13_grid_run_summary.csv`): 570 of 570 episodes had identical outcomes on re-run.
 
-All numbers come from development seeds 0-9. Prompts were tuned on these seeds, so every number is in-sample. Held-out seeds 100-109 have not been run.
+All Phase 1 numbers come from development seeds 0-9. Prompts were tuned on these seeds, so they are in-sample.
 
 Other result files:
 
-- [results/phase1_v2_charts/](results/phase1_v2_charts/): tradeoff SVGs and two sample trace HTML files.
+- [results/frozen/phase1_v2/phase1_v2_charts/](results/frozen/phase1_v2/phase1_v2_charts/): tradeoff SVGs and two sample trace HTML files.
 - [results/frozen/](results/frozen/): frozen read-only copies of runs, each with `SHA256SUMS`.
 - Raw per-episode records: `results/phase1_v2_dev.jsonl` (with `.events.jsonl` trace and `.pins.json`) and `results/phase1_v2_probes.jsonl`. Recompute summaries with `python -m maf.analyze results/phase1_v2_dev.jsonl`.
 
@@ -204,7 +262,7 @@ python -m pytest -q
 
 # Recovery strategies
 
-Select strategies with `--strategies`. All strategies get the same fault schedule and the same inference budget ceilings.
+Select strategies with `--strategies`. All strategies get the same fault schedule and the same per-call limits (context 4096, 512 output tokens). There is no per-episode token ceiling.
 
 > [!IMPORTANT]
 > `full_restart`, `selective`, `selective_msg`, the gated twins and the radix twins are told which run is faulty, which separates recovery quality from detection quality. `verify_all` and `verify_hybrid` are not told and must detect the fault themselves with an extra verifier LLM call after each stage. Cost and safety comparisons across the two groups therefore mix recovery and detection effects.
